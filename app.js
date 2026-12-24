@@ -12,11 +12,17 @@ function preview(f) {
   const box = h('div', {className: 'card'}, h('b', {}, f.name), h('br'),
     h('small', {}, `${f.format}, ${(f.size / 1024).toFixed(1)} Ko, ${f.zip}`), h('br'));
   const kind = f.mime.split('/')[0];
-  if (kind === 'image') box.append(h('img', {src: url(f.blob), alt: f.name, loading: 'lazy', onclick: e => e.target.requestFullscreen?.()}));
+  if (kind === 'image') box.append(h('img', {src: url(f.blob), alt: f.name, loading: 'lazy', onclick: e => zoomImage(e.target.src)}));
   if (kind === 'audio' || kind === 'video') box.append(h(kind, {src: url(f.blob), controls: true}));
   if (kind === 'text') { const p = h('pre', {style: ''}); p.className = 'msg'; f.blob.slice(0, 600).text().then(t => p.textContent = t); box.append(p); }
   if (f.format === 'pdf') box.append(h('a', {className: 'btn', href: url(f.blob), target: '_blank'}, 'Ouvrir'), ' ');
   box.append(dl(f.blob, f.name)); return box;
+}
+
+function zoomImage(src) {
+  const img = h('img', {src, onclick: () => img.classList.toggle('big')}), d = h('dialog', {onclose: () => d.remove()});
+  d.append(h('button', {onclick: () => d.close()}, 'Fermer'), h('p', {}, 'Touchez l’image pour zoomer.'), img);
+  document.body.append(d); d.showModal();
 }
 
 async function dashboard() {
@@ -66,14 +72,17 @@ async function conversations() {
 
 async function open(c) {
   const raw = JSON.parse(c.json), byId = new Map();
-  (await DB.all('files')).forEach(f => f.fids.forEach(i => byId.set(i, f)));
+  const files = await DB.all('files'), F = new Map(files.map(f => [f.id, f])), R = new Map((await DB.all('images')).map(r => [r.id, r]));
+  files.forEach(f => f.fids.forEach(i => byId.set(i, f)));
   const project = h('input', {value: c.project, placeholder: 'Projet associé'});
   project.onchange = () => { c.project = project.value.trim(); DB.put('conversations', c); };
   main.replaceChildren(h('button', {onclick: () => show('Conversations')}, 'Retour'), h('h1', {}, c.title),
     h('div', {className: 'row'}, project, dl(new Blob([c.json], {type: 'application/json'}), 'conversation.json')),
-    ...messages(raw).map(m => h('article', {className: `card msg ${m.role}${m.alt ? ' alt' : ''}`},
+    ...messages(raw).map((m, i) => h('article', {className: `card msg ${m.role}${m.alt ? ' alt' : ''}`},
       h('small', {}, `${m.role === 'user' ? 'Vous' : m.role}, ${day(m.date)}${m.alt ? ', branche alternative' : ''}`), h('div', {}, m.text),
-      m.refs.map(r => byId.has(r) ? preview(byId.get(r)) : h('div', {className: 'miss'}, `Fichier référencé mais absent : ${r}`)))));
+      m.refs.map(r => byId.has(r) ? [byId.get(r).later ? h('small', {}, 'Copie ajoutée après l’export') : null, preview(byId.get(r))]
+        : h('div', {className: 'miss'}, `Fichier référencé mais absent : ${r}`, h('br'), picker(f => storeImage(f, f.name, {origin: 'import manuel', fids: [r]}).then(() => open(c))))),
+      m.urls.map(u => imageCard(u, R.get(u.url), F.get(R.get(u.url)?.fileId), {conv: c.id, message: i, project: c.project}, () => open(c))))));
 }
 
 async function library() {
@@ -94,7 +103,7 @@ async function library() {
   main.replaceChildren(h('h1', {}, 'Bibliothèque'), h('div', {className: 'row'}, q, mode), box, more); draw();
 }
 
-const pages = {'Tableau de bord': dashboard, 'Mes projets': 7, 'Conversations': conversations, 'Cartographie': 4, 'Bibliothèque': library,
+const pages = {'Tableau de bord': dashboard, 'Mes projets': 7, 'Conversations': conversations, 'Cartographie': graph, 'Images': gallery, 'Bibliothèque': library,
   'Intelligences artificielles': 7, 'Historique': 7, 'Archives et exports': 8,
   'Paramètres': () => main.replaceChildren(h('h1', {}, 'Paramètres'), h('p', {}, 'Vos données restent dans ce navigateur. Gardez précieusement vos ZIP d’origine : la sauvegarde globale arrivera en phase 8.'),
     h('button', {onclick: async () => alert(await navigator.storage?.persist?.() ? 'Stockage protégé.' : 'Le navigateur n’a pas accordé la protection.')}, 'Protéger le stockage'))};

@@ -14,3 +14,5 @@ button{cursor:pointer;white-space:nowrap}button:disabled{opacity:.45}button.on{b
 .msg{margin:10px 0;white-space:pre-wrap}.user{margin-left:8%;border-left:4px solid var(--gold)}.alt{border-style:dashed}
 .miss{border:2px dashed #c0392b;padding:8px;margin:6px 0}
 img,video,audio{max-width:100%}small{opacity:.75}
+.map{touch-action:none;color:var(--ink);font-size:13px}.map g{cursor:pointer}a{color:inherit;overflow-wrap:anywhere}
+dialog{max-width:96vw;max-height:92vh;overflow:auto}dialog img.big{max-width:none;width:220%}

@@ -15,7 +15,8 @@ function messages(raw) {
     const refs = [...new Set([
       ...parts.flatMap(p => p && typeof p === 'object' ? fileIds(JSON.stringify(p)) : []),
       ...(m.metadata?.attachments || []).flatMap(a => fileIds(a.id))])];
-    if (text || refs.length) out.push({role: m.author?.role || 'inconnu', date: m.create_time, text, refs, alt: active.size > 0 && !active.has(k)});
+    const urls = extUrls(m);
+    if (text || refs.length || urls.length) out.push({urls, role: m.author?.role || 'inconnu', date: m.create_time, text, refs, alt: active.size > 0 && !active.has(k)});
   }
   return out;
 }
