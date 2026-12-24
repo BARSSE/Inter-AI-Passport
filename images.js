@@ -28,8 +28,8 @@ function picker(done) {
 
 function imageCard(u, rec, file, ctx, redraw) {
   const save = extra => DB.put('images', {...rec, id: u.url, ...ctx, ...extra}).then(redraw);
-  const keep = (blob, how) => storeImage(blob, decodeURIComponent(u.url.split('?')[0].split('/').pop()) || 'image', {origin: how})
-    .then(fileId => save({fileId, site: host(u.url), retrieved: Date.now(), how}));
+  const keep = (blob, how, src = u.url, licence = rec?.licence) => storeImage(blob, decodeURIComponent(src.split('?')[0].split('/').pop()) || 'image', {origin: how})
+    .then(fileId => save({fileId, imageUrl: src, licence, site: host(u.url), retrieved: Date.now(), how}));
   const get = async () => {
     if (!confirm(`Contacter ${host(u.url)} et copier cette image ? Vérifiez que vous en avez le droit.`)) return;
     try {
@@ -38,11 +38,33 @@ function imageCard(u, rec, file, ctx, redraw) {
       await keep(await r.blob(), 'récupération web');
     } catch (e) { alert('Récupération bloquée ou impossible. Ouvrez la source puis importez votre copie.'); save({status: 'Image non vérifiée'}); }
   };
+  const wiki = !u.image && /(^|\.)(wikipedia|wikimedia)\.org$/.test(host(u.url)) && u.url.includes('/wiki/');
+  const found = h('div', {className: 'grid'});
+  const list = async () => {
+    found.textContent = 'Recherche des images…';
+    try {
+      const x = new URL(u.url), media = x.hash.match(/\/media\/(.+)$/);
+      const title = decodeURIComponent(media ? media[1] : x.pathname.split('/wiki/')[1]).replace(/_/g, ' ');
+      const api = `${x.origin.replace('.m.', '.')}/w/api.php?action=query&format=json&origin=*&prop=imageinfo&iiprop=url|mime|extmetadata&iiurlwidth=960&titles=${encodeURIComponent(title)}`
+        + (/^(File|Fichier):/i.test(title) ? '' : '&generator=images&gimlimit=50');
+      const data = await (await fetch(api, {credentials: 'omit'})).json();
+      const imgs = Object.values(data.query?.pages || {}).map(p => p.imageinfo?.[0]).filter(i => i && /^image\/(jpeg|png|gif|webp|tiff)$/.test(i.mime));
+      found.replaceChildren(...imgs.map(i => {
+        const src = i.thumburl || i.url, licence = i.extmetadata?.LicenseShortName?.value || '';
+        return h('div', {className: 'card'}, h('img', {src, alt: ''}), h('small', {}, licence || 'Licence à vérifier'),
+          h('button', {onclick: async () => {
+            try { const r = await fetch(src, {credentials: 'omit'}); if (!r.ok) throw new Error(r.status); await keep(await r.blob(), 'Wikimedia', src, licence); }
+            catch (e) { alert('Récupération impossible : ' + e.message); }
+          }}, 'Archiver'));
+      }));
+      if (!imgs.length) found.textContent = 'Aucune image trouvée sur cette page.';
+    } catch (e) { found.textContent = 'Recherche impossible : ' + e.message; }
+  };
   return h('div', {className: file ? 'card' : 'miss'}, h('b', {}, state(u, rec)), h('br'),
     h('a', {href: u.url, target: '_blank', rel: 'noopener noreferrer'}, u.url),
     file ? [preview(file), h('small', {}, `Ajoutée après l’export (${rec.how}, ${new Date(rec.retrieved).toLocaleDateString('fr-FR')}). Licence : ${rec.licence || 'non renseignée'} `),
       h('button', {onclick: () => { const l = prompt('Licence ou droits', rec.licence || ''); if (l !== null) save({licence: l}); }}, 'Noter la licence')]
-    : h('div', {className: 'row'}, u.image ? h('button', {onclick: get}, 'Récupérer') : null, picker(f => keep(f, 'import manuel'))));
+    : h('div', {className: 'row'}, u.image ? h('button', {onclick: get}, 'Récupérer') : null, wiki ? h('button', {onclick: list}, 'Voir les images de la page') : null, picker(f => keep(f, 'import manuel'))), file ? null : found);
 }
 
 async function gallery() {
