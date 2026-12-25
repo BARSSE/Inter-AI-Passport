@@ -1,8 +1,8 @@
 const DB = {
   open() {
     return this.p ||= new Promise((ok, ko) => {
-      const r = indexedDB.open('inter-ai-passport', 2);
-      r.onupgradeneeded = () => ['conversations', 'files', 'images'].forEach(s => r.result.objectStoreNames.contains(s) || r.result.createObjectStore(s, {keyPath: 'id'}));
+      const r = indexedDB.open('inter-ai-passport', 3);
+      r.onupgradeneeded = () => ['conversations', 'files', 'images', 'projects'].forEach(s => r.result.objectStoreNames.contains(s) || r.result.createObjectStore(s, {keyPath: 'id'}));
       r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error);
     });
   },

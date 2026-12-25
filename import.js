@@ -3,6 +3,9 @@ const fileIds = s => String(s).match(/file[-_](?!service)[A-Za-z0-9]{6,}/g) || [
 
 // Ordre de l'arbre ; les messages hors de la branche active sont marqués
 function messages(raw) {
+  if (raw.pasted) return [{role: 'transcription collée', date: raw.create_time, text: raw.pasted, refs: [], urls: extUrls({content: raw.pasted})}];
+  if (raw.chat_messages) return raw.chat_messages.map(m => ({role: m.sender === 'human' ? 'user' : 'assistant', date: Date.parse(m.created_at) / 1000,
+    text: m.text || (m.content || []).map(c => c.text || '').join('\n'), refs: [], urls: extUrls({content: m.content || m.text, metadata: m.attachments})}));
   const map = raw.mapping || {}, active = new Set(), seen = new Set(), out = [];
   for (let n = raw.current_node; map[n] && !active.has(n); n = map[n].parent) active.add(n);
   const stack = Object.keys(map).filter(k => !map[map[k].parent]).reverse();
@@ -69,13 +72,13 @@ async function saveImport(found, chosen, say) {
   let added = 0, dup = 0, files = 0, n = 0;
   for (const raw of chosen) {
     try {
-      const msgs = messages(raw), cid = raw.conversation_id || raw.id || crypto.randomUUID(), json = JSON.stringify(raw);
+      const msgs = messages(raw), cid = raw.conversation_id || raw.id || raw.uuid || crypto.randomUUID(), json = JSON.stringify(raw);
       let id = cid, old = await DB.get('conversations', id);
       if (old && old.json !== json) { id = `${cid}~${raw.update_time}`; old = await DB.get('conversations', id); }
       if (old && old.json === json) { dup++; continue; }
-      await DB.put('conversations', {id, json, ia: 'ChatGPT', title: raw.title || 'Sans titre', created: raw.create_time,
-        updated: raw.update_time, project: '', version: id !== cid, refs: [...new Set(msgs.flatMap(m => m.refs))],
-        search: norm(raw.title + ' ' + msgs.map(m => m.text).join(' '))});
+      await DB.put('conversations', {id, json, ia: raw.chat_messages ? 'Claude' : raw.ia || 'ChatGPT', title: raw.title || raw.name || 'Sans titre', created: raw.create_time ?? Date.parse(raw.created_at) / 1000,
+        updated: raw.update_time ?? raw.updated_at, project: '', version: id !== cid, refs: [...new Set(msgs.flatMap(m => m.refs))],
+        search: norm((raw.title || raw.name) + ' ' + msgs.map(m => m.text).join(' '))});
       added++; say(`Conversations : ${added}/${chosen.length}`);
     } catch (x) { found.errors.push(`${raw.title} : ${x.message}`); }
   }

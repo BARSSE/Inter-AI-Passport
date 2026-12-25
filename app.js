@@ -44,29 +44,30 @@ async function dashboard() {
     };
     status.replaceChildren(h('p', {}, `${found.convs.length} conversation(s), ${found.entries.length} autre(s) fichier(s), tous conservés.`),
       h('button', {onclick: () => boxes.forEach(b => b.checked = !b.checked)}, 'Inverser la sélection'),
-      ...found.convs.map((r, i) => h('label', {className: 'item'}, boxes[i], ` ${r.title || 'Sans titre'} (${day(r.create_time)})`)), go);
+      ...found.convs.map((r, i) => h('label', {className: 'item'}, boxes[i], ` ${r.title || r.name || 'Sans titre'} (${day(r.create_time ?? Date.parse(r.created_at) / 1000)})`)), go);
   };
   main.replaceChildren(h('h1', {}, 'Tableau de bord'),
     h('div', {className: 'grid'}, [['Conversations', c.length], ['Fichiers', f.length], ['Références sans fichier', missing.size], ['Projets', new Set(c.map(x => x.project).filter(Boolean)).size]]
       .map(([l, v]) => h('div', {className: 'card stat'}, h('b', {}, String(v)), l))),
-    h('h2', {}, 'Importer un export ChatGPT (ZIP)'), input, status);
+    h('h2', {}, 'Importer un export ChatGPT ou Claude (ZIP)'), input, status);
 }
 
 async function conversations() {
   const all = (await DB.all('conversations')).sort((a, b) => b.created - a.created);
   const q = h('input', {type: 'search', placeholder: 'Mot ou expression'}), from = h('input', {type: 'date', ariaLabel: 'Depuis'}), to = h('input', {type: 'date', ariaLabel: "Jusqu'au"});
   const proj = h('select', {ariaLabel: 'Projet'}, h('option', {value: ''}, 'Tous les projets'), [...new Set(all.map(c => c.project).filter(Boolean))].map(p => h('option', {}, p)));
+  const ai = h('select', {ariaLabel: 'IA'}, h('option', {value: ''}, 'Toutes les IA'), [...new Set(all.map(c => c.ia))].map(n => h('option', {}, n)));
   const att = h('input', {type: 'checkbox'}), list = h('div');
   let max = 100;
   const draw = () => {
-    const res = all.filter(c => c.search.includes(norm(q.value)) && (!proj.value || c.project === proj.value) && (!att.checked || c.refs.length)
+    const res = all.filter(c => c.search.includes(norm(q.value)) && (!proj.value || c.project === proj.value) && (!ai.value || c.ia === ai.value) && (!att.checked || c.refs.length)
       && (!from.value || c.created >= new Date(from.value + 'T00:00') / 1000) && (!to.value || c.created <= new Date(to.value + 'T23:59:59') / 1000));
     list.replaceChildren(h('p', {}, `${res.length} résultat(s)`), ...res.slice(0, max).map(c =>
       h('button', {className: 'item', onclick: () => open(c)}, h('b', {}, c.title), h('br'), h('small', {}, `${c.ia}, ${day(c.created)}${c.version ? ', autre version' : ''}${c.project ? ', ' + c.project : ''}`))),
       res.length > max ? h('button', {onclick: () => { max += 100; draw(); }}, 'Afficher plus') : '');
   };
-  [q, from, to, proj, att].forEach(e => e.oninput = draw);
-  main.replaceChildren(h('h1', {}, 'Conversations'), h('div', {className: 'row'}, q, proj, from, to, h('label', {}, att, ' avec pièces jointes')), list);
+  [q, from, to, proj, ai, att].forEach(e => e.oninput = draw);
+  main.replaceChildren(h('h1', {}, 'Conversations'), h('div', {className: 'row'}, q, proj, ai, from, to, h('label', {}, att, ' avec pièces jointes')), list);
   draw();
 }
 
@@ -103,9 +104,9 @@ async function library() {
   main.replaceChildren(h('h1', {}, 'Bibliothèque'), h('div', {className: 'row'}, q, mode), box, more); draw();
 }
 
-const pages = {'Tableau de bord': dashboard, 'Mes projets': 7, 'Conversations': conversations, 'Cartographie': graph, 'Images': gallery, 'Bibliothèque': library,
-  'Intelligences artificielles': 7, 'Historique': 7, 'Archives et exports': 8,
-  'Paramètres': () => main.replaceChildren(h('h1', {}, 'Paramètres'), h('p', {}, 'Vos données restent dans ce navigateur. Gardez précieusement vos ZIP d’origine : la sauvegarde globale arrivera en phase 8.'),
+const pages = {'Tableau de bord': dashboard, 'Mes projets': projects, 'Conversations': conversations, 'Cartographie': graph, 'Images': gallery, 'Bibliothèque': library,
+  'Intelligences artificielles': ais, 'Historique': history, 'Archives et exports': archives,
+  'Paramètres': () => main.replaceChildren(h('h1', {}, 'Paramètres'), h('p', {}, 'Vos données restent dans ce navigateur. Gardez précieusement vos ZIP d’origine : et téléchargez régulièrement une archive intégrale.'),
     h('button', {onclick: async () => alert(await navigator.storage?.persist?.() ? 'Stockage protégé.' : 'Le navigateur n’a pas accordé la protection.')}, 'Protéger le stockage'))};
 function show(name) {
   urls.forEach(URL.revokeObjectURL); urls = [];
